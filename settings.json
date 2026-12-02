@@ -210,7 +210,8 @@
     "ruby-lsp@claude-plugins-official": true,
     "slack@claude-plugins-official": true,
     "swift-lsp@claude-plugins-official": true,
-    "android-cli@android-cli-plugin": true
+    "android-cli@android-cli-plugin": true,
+    "aso-skills@aso-skills": true
   },
   "extraKnownMarketplaces": {
     "anthropic-agent-skills": {
@@ -229,6 +230,12 @@
       "source": {
         "source": "github",
         "repo": "android/android-cli-plugin"
+      }
+    },
+    "aso-skills": {
+      "source": {
+        "source": "github",
+        "repo": "appeeky/aso-skills"
       }
     }
   },
