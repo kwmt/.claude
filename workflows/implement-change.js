@@ -25,7 +25,7 @@
 //     mode      'feature' | 'refactor' | 'auto' (既定 auto: Scout が判定)
 //     scale     'small' | 'standard' | 'large' | 'auto' (既定 auto: Scout が判定)
 //     context   仕様・デザイン値・issue 本文など、エージェントに渡したい追加情報
-//     until     'blocker' | 'major' (既定 major)   セルフレビューで 0 にする severity
+//     until     'blocker' | 'major' | 'all' (既定 all)   セルフレビューで 0 にする severity
 //     maxRounds セルフレビューの最大ラウンド数 (既定 4)
 //     models    段ごとの上書き。例: { implement: { model: 'fable', effort: 'high' } }
 //               段の名前: scout / designDraft / designDecide / safetyNet / implement / test / review / triage / fix
@@ -55,7 +55,7 @@ if (!task) {
 const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback)
 const requestedMode = pick(input.mode, ['feature', 'refactor'], 'auto')
 const requestedScale = pick(input.scale, ['small', 'standard', 'large'], 'auto')
-const until = pick(input.until, ['blocker', 'major'], 'major')
+const until = pick(input.until, ['blocker', 'major', 'all'], 'all')
 const maxRounds = Number.isInteger(input.maxRounds) && input.maxRounds > 0 ? input.maxRounds : 4
 const extraContext = typeof input.context === 'string' && input.context.trim() ? input.context.trim() : ''
 
@@ -486,7 +486,8 @@ const SELF_REVIEW = '~/.claude/skills/self-review/SKILL.md'
 const SELF_REVIEW_LOOP = '~/.claude/skills/self-review-loop/SKILL.md'
 // 開始時点のコミットからの二点 diff。コミット済み・未コミットの両方を含み、ベース側の進行を巻き込まない。
 const DIFF_CMD = `git diff ${scout.startSha}`
-const targetSeverities = until === 'blocker' ? ['blocker'] : ['blocker', 'major']
+const targetSeverities =
+  until === 'blocker' ? ['blocker'] : until === 'major' ? ['blocker', 'major'] : ['blocker', 'major', 'minor', 'nit']
 const inTarget = (i) => targetSeverities.includes(i.severity)
 
 const FINDING_PROPS = {
@@ -528,7 +529,7 @@ const JUDGED_ITEMS = {
         description: 'review=ラウンド 1 のレビュー由来 / unresolved=前ラウンドで直したはずが直っていない / regression=修正が生んだ新しい問題 / new=それ以外で新たに気づいた問題',
       },
       previousId: { type: 'string', description: 'origin=unresolved のとき、直っていなかった指摘の id。それ以外は空文字' },
-      classification: { type: 'string', enum: ['fix', 'dismiss-false-positive', 'dismiss-intentional', 'defer', 'needs-user'] },
+      classification: { type: 'string', enum: ['fix', 'dismiss-false-positive', 'dismiss-intentional', 'needs-user'] },
       reason: { type: 'string', description: '分類の根拠。dismiss は何を確認してそう判断したか' },
     },
   },
@@ -624,7 +625,7 @@ const reviewed = reviewRound.filter(Boolean)
 const failedLenses = BUNDLES.filter((_, i) => !reviewRound[i]).flat()
 if (failedLenses.length) log(`レビューに失敗した観点: ${failedLenses.join(', ')} (この観点は未確認として報告する)`)
 
-const ledger = { fixed: [], dismissed: [], deferred: [], needsUser: [], remaining: [], minor: [] }
+const ledger = { fixed: [], dismissed: [], needsUser: [], remaining: [], minor: [] }
 const commits = []
 const validations = []
 const selfChecks = []
@@ -641,12 +642,11 @@ const withIds = (items, r) => items.map((i, n) => ({ ...i, id: `R${r}-${n + 1}` 
 
 const record = (items) => {
   for (const i of items) {
-    if (i.classification === 'defer') ledger.deferred.push(i)
-    else if (i.classification.startsWith('dismiss')) ledger.dismissed.push(i)
+    if (i.classification.startsWith('dismiss')) ledger.dismissed.push(i)
     else if (i.classification === 'needs-user') ledger.needsUser.push(i)
     else if (!inTarget(i)) ledger.minor.push(i)
   }
-  decided = [...ledger.dismissed, ...ledger.deferred, ...ledger.needsUser, ...ledger.minor].map((i) => ({
+  decided = [...ledger.dismissed, ...ledger.needsUser, ...ledger.minor].map((i) => ({
     file: i.file,
     line: i.line,
     summary: i.summary,
@@ -910,15 +910,14 @@ return {
     scope:
       `ラウンド 1 で差分全体 (${changedFiles.length} ファイル) を見た。修正の確認は修正担当の自己確認による` +
       (recheckedRounds ? `。うち ${recheckedRounds} 回は別の担当が修正箇所を再確認した` : ''),
-    findings: { raw: rawCount, fixed: ledger.fixed.length, dismissed: ledger.dismissed.length, deferred: ledger.deferred.length },
+    findings: { raw: rawCount, fixed: ledger.fixed.length, dismissed: ledger.dismissed.length },
     uncoveredLenses: failedLenses,
     coverage: reviewed.map((r) => ({ lenses: r.lenses.join(' + '), coverage: r.coverage })),
     fixed: ledger.fixed.map((i) => ({ ...brief(i), how: i.how, round: i.round })),
     dismissed: ledger.dismissed.map((i) => ({ ...brief(i), classification: i.classification, reason: i.reason })),
-    deferred: ledger.deferred.map((i) => ({ ...brief(i), reason: i.reason })),
     needsUser: ledger.needsUser.map((i) => ({ ...brief(i), detail: i.detail, reason: i.reason })),
     remaining: ledger.remaining.map((i) => ({ ...brief(i), why: i.why })),
-    // minor / nit は停止条件に含めていない。直していないものの一覧。
+    // until が major / blocker のとき、停止条件に含めていない severity の指摘。直していないものの一覧。
     minorAndNit: ledger.minor.map((i) => ({ ...brief(i), fix: i.fix })),
     validations,
     unverifiedFixRounds,
