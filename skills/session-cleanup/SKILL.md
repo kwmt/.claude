@@ -14,7 +14,7 @@ description: 作業が終わった Claude Code（desktop の Code タブ）の�
 - `git branch -D` は、手順 4 の「ブランチ削除」の確認を通ったブランチにだけ、ユーザーの承認を取ってから使う。
 - 状態が `working` / `needs_input` / `unread`（未読の結果がある）のセッションはアーカイブ候補にしない。ピン留め・`group` に入っているものは候補に入れてよいが、表で目立たせる。
 - このセッション自身（`get_session "self"` の cwd）と、このセッションを起動した親セッションは対象外。
-- `.claude/worktrees/` の外の worktree（手で作った `LIPS-Android-review` など）とメインのチェックアウトは、既定では触らない。表には「対象外」として出す。
+- `.claude/worktrees/` の外の worktree（手で作った `<リポジトリ名>-review` など）とメインのチェックアウトは、既定では触らない。表には「対象外」として出す。
 - 承認は項目ごと。「全部消して」と言われても、表に出した DELETE 候補だけが対象。
 
 ## 手順
@@ -65,7 +65,7 @@ description: 作業が終わった Claude Code（desktop の Code タブ）の�
 | catjack | 未 push 3 件・PR #7091 オープン |
 
 ## 対象外
-メインのチェックアウト、LIPS-Android-review（.claude/worktrees の外）など
+メインのチェックアウト、`<リポジトリ名>-review`（.claude/worktrees の外）など
 ```
 
 セッションは `[タイトル](#local_<id>)` でリンクする。最後に「どれを片付けますか（番号 / 全部 / やめる）」と聞いて **ターンを終える**。ドライランならここで終わり。
