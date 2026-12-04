@@ -10,7 +10,8 @@ description: 作業が終わった Claude Code（desktop の Code タブ）の�
 ## 守ること
 
 - 未コミット（untracked を含む）・未 push のコミットがある worktree は消さない。PR がオープンのものも消さない。
-- `git worktree remove --force`、`git branch -D`、`git clean`、`git reset --hard` は使わない。`git stash` は他セッションと共有なので触らない。
+- `git worktree remove --force`、`git clean`、`git reset --hard` は使わない。`git stash` は他セッションと共有なので触らない。
+- `git branch -D` は、手順 4 の「ブランチ削除」の確認を通ったブランチにだけ、ユーザーの承認を取ってから使う。
 - 状態が `working` / `needs_input` / `unread`（未読の結果がある）のセッションはアーカイブ候補にしない。ピン留め・`group` に入っているものは候補に入れてよいが、表で目立たせる。
 - このセッション自身（`get_session "self"` の cwd）と、このセッションを起動した親セッションは対象外。
 - `.claude/worktrees/` の外の worktree（手で作った `LIPS-Android-review` など）とメインのチェックアウトは、既定では触らない。表には「対象外」として出す。
@@ -38,7 +39,7 @@ description: 作業が終わった Claude Code（desktop の Code タブ）の�
 
 | 分類 | 条件 | やること |
 |---|---|---|
-| **アーカイブ（worktree ごと）** | worktree が DELETE_OK、かつ紐づくセッションの state が `idle` | `archive_session`（アーカイブで worktree も消える） |
+| **アーカイブ（worktree ごと）** | worktree が DELETE_OK、かつ紐づくセッションの state が `idle` | `archive_session` のあと、残った worktree を `git worktree remove`、ブランチを削除 |
 | **アーカイブ（worktree なし）** | セッションの cwd に worktree が無い/対象外で、`prState` が MERGED/CLOSED、state が `idle` | `archive_session` |
 | **worktree だけ削除** | DELETE_OK で、紐づくセッションが無い（アーカイブ済み・別アプリ製） | `git worktree remove <path>` |
 | **prune** | PRUNABLE | `git worktree prune` |
@@ -71,17 +72,24 @@ description: 作業が終わった Claude Code（desktop の Code タブ）の�
 
 ### 4. 承認されたものだけ実行する
 
-承認された番号ごとに、実行直前にもう一度その worktree の状態を確かめる（`git -C <path> status --porcelain` が空、未 push 0）。変わっていたら飛ばして報告する。
+承認された番号ごとに、実行直前にもう一度その worktree の状態を確かめる（`git -C <path> status --porcelain` が空、未 push 0）。変わっていたら飛ばして報告する。このとき、**その worktree のブランチ名を控えておく**（アーカイブすると worktree が detached HEAD になり、あとからブランチ名が読めなくなる）。
 
-- **アーカイブ**: `archive_session`（`reason` に「PR #7329 merged」など）。アプリが確認カードを出すことがある。working / ピン留め / 画面に開いているセッションはアプリに断られるので、その旨を報告して次へ。アーカイブ後、worktree が残っていないか `git worktree list` で確認する（未コミットがあるとアプリが worktree を残す）。
+- **アーカイブ**: `archive_session`（`reason` に「PR #7329 merged」など）。アプリが確認カードを出すことがある。working / ピン留め / 画面に開いているセッションはアプリに断られるので、その旨を報告して次へ。
+  - auto モードでは、アプリのフックが入力に `session` を足すため、1 回目が「hook changed this call's input」で断られることがある。断りの文に出ている入力（`session` を含む）のまま、もう一度呼ぶ。
+  - **アーカイブしても worktree は消えないことがある**（アプリが detached HEAD にして残す）。アーカイブ後に `git worktree list` で確かめ、残っていれば `git -C <path> status --porcelain` が空なのを確かめてから、下の「worktree 削除」と「ブランチ削除」を行う。控えたブランチ名を使う。
 - **worktree 削除**: `.git/worktrees` はサンドボックスで読み取り専用なので `dangerouslyDisableSandbox: true` で実行する。
   ```bash
   git -C <メインのリポジトリ> worktree remove <path>
   ```
   `--force` は付けない。失敗したら（未追跡ファイルがある等）消さずに報告する。
-- **ブランチ削除**: worktree を消したあと、そのブランチがどの worktree にもチェックアウトされていなければ `git -C <メインのリポジトリ> branch -d <branch>`。squash マージだと `-d` は「not fully merged」で断られる。そのときは `-D` に切り替えず、残ったことを報告する（PR が MERGED なら消してよいかをユーザーに聞き、ユーザーが自分で `git branch -D` するよう案内する）。
+- **ブランチ削除**: worktree を消したあと、そのブランチがどの worktree にもチェックアウトされていなければ `git -C <メインのリポジトリ> branch -d <branch>`。
+  - `-d` はよく「not fully merged」で断られる。squash マージで元のコミットがベースに無いときや、コミットの無いブランチがメインのチェックアウトの HEAD より新しいときに起きる。断られても `-D` にすぐ切り替えない。
+  - 断られたブランチは、中身が GitHub に残っているかを確かめる。どちらかを満たせば「消しても失われない」とする:
+    - リモートに無いコミットが無い: `git -C <メインのリポジトリ> log --oneline <branch> --not --remotes` が空
+    - 先端がマージ済み PR の head と同じ（マージ後にリモートのブランチが消えた場合）: `git rev-parse <branch>` と `gh pr view <番号> --json headRefOid,state` の `headRefOid` が一致し、`state` が MERGED
+  - 満たしたブランチを一覧にして「`git branch -D` で消してよいか」を聞き、承認されたら `git -C <メインのリポジトリ> branch -D <branch...>` で消す（sandbox の外で実行）。満たさないブランチは消さずに報告する。
 - **prune**: `git -C <メインのリポジトリ> worktree prune`（ディレクトリが無いものの管理情報だけを消す）。
 
 ### 5. 結果を報告する
 
-やったこと（アーカイブしたセッション、消した worktree・ブランチ）、断られた・飛ばしたものとその理由、残したものの件数を短くまとめる。アーカイブはアプリの Archived 一覧から戻せること、消した worktree のブランチは（`-d` で消していなければ）残っていることも添える。
+やったこと（アーカイブしたセッション、消した worktree・ブランチ）、断られた・飛ばしたものとその理由、残したものの件数を短くまとめる。アーカイブはアプリの Archived 一覧から戻せること、消した worktree のブランチは（消していなければ）残っていることも添える。`-D` で消したブランチは、中身が GitHub（リモートのブランチか PR）に残っていることを添える。
