@@ -57,12 +57,12 @@ description: 作業が終わった Claude Code（desktop の Code タブ）の�
 ```
 ## 消してよい候補
 | # | セッション | worktree | ブランチ | PR | やること |
-| 1 | [タイトル](#local_xxx) | fix-github-action-812706 | claude/fix-github-action-812706 | #7329 MERGED | アーカイブ（worktree も削除） |
-| 2 | （セッションなし） | agent-afb0642e... | refactor/auth-token-repository | #7237 MERGED | worktree 削除 + ブランチ削除 |
+| 1 | [タイトル](#local_xxx) | <worktree 名> | <ブランチ> | #<PR 番号> MERGED | アーカイブ（worktree も削除） |
+| 2 | （セッションなし） | <worktree 名> | <ブランチ> | #<PR 番号> MERGED | worktree 削除 + ブランチ削除 |
 
 ## 残すもの
 | セッション / worktree | 理由 |
-| catjack | 未 push 3 件・PR #7091 オープン |
+| <worktree 名> | 未 push 3 件・PR #<PR 番号> オープン |
 
 ## 対象外
 メインのチェックアウト、`<リポジトリ名>-review`（.claude/worktrees の外）など
@@ -74,7 +74,7 @@ description: 作業が終わった Claude Code（desktop の Code タブ）の�
 
 承認された番号ごとに、実行直前にもう一度その worktree の状態を確かめる（`git -C <path> status --porcelain` が空、未 push 0）。変わっていたら飛ばして報告する。このとき、**その worktree のブランチ名を控えておく**（アーカイブすると worktree が detached HEAD になり、あとからブランチ名が読めなくなる）。
 
-- **アーカイブ**: `archive_session`（`reason` に「PR #7329 merged」など）。アプリが確認カードを出すことがある。working / ピン留め / 画面に開いているセッションはアプリに断られるので、その旨を報告して次へ。
+- **アーカイブ**: `archive_session`（`reason` に「PR #<PR 番号> merged」など）。アプリが確認カードを出すことがある。working / ピン留め / 画面に開いているセッションはアプリに断られるので、その旨を報告して次へ。
   - auto モードでは、アプリのフックが入力に `session` を足すため、1 回目が「hook changed this call's input」で断られることがある。断りの文に出ている入力（`session` を含む）のまま、もう一度呼ぶ。
   - **アーカイブしても worktree は消えないことがある**（アプリが detached HEAD にして残す）。アーカイブ後に `git worktree list` で確かめ、残っていれば `git -C <path> status --porcelain` が空なのを確かめてから、下の「worktree 削除」と「ブランチ削除」を行う。控えたブランチ名を使う。
 - **worktree 削除**: `.git/worktrees` はサンドボックスで読み取り専用なので `dangerouslyDisableSandbox: true` で実行する。
