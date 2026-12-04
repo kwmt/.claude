@@ -41,9 +41,9 @@ description: 作業が終わった Claude Code（desktop の Code タブ）の�
 |---|---|---|
 | **アーカイブ（worktree ごと）** | worktree が DELETE_OK、かつ紐づくセッションの state が `idle` | `archive_session` のあと、残った worktree を `git worktree remove`、ブランチを削除 |
 | **アーカイブ（worktree なし）** | セッションの cwd に worktree が無い/対象外で、`prState` が MERGED/CLOSED、state が `idle` | `archive_session` |
-| **worktree だけ削除** | DELETE_OK で、紐づくセッションが無い（アーカイブ済み・別アプリ製） | `git worktree remove <path>` |
+| **worktree だけ削除** | DELETE_OK で、紐づくセッションが無い（アーカイブ済み・別アプリ製） | `git worktree remove <path>` のあと、ブランチを削除 |
 | **prune** | PRUNABLE | `git worktree prune` |
-| **残す** | KEEP、または state が working / needs_input / unread、または自分・親セッション | 何もしない。理由を表に書く |
+| **残す** | KEEP、または state が working / needs_input / unread、または自分・親セッション、または上のどれにも当たらないもの（worktree が無く PR もマージ・クローズされていないセッションなど） | 何もしない。理由を表に書く。worktree の無い調査だけのセッションは、会話の内容次第で片付けてよいので「コミットなし」と添えてユーザーに判断を委ねる |
 | **対象外** | MAIN / EXTERNAL | 何もしない |
 
 注意:

@@ -33,18 +33,21 @@ if [[ -z "$base" ]]; then
 fi
 
 # PR 情報は 1 回でまとめて取る（ブランチ名 -> 番号/状態/head の SHA）
-prs=""
+prs="" prs_ok=""
 if command -v gh >/dev/null; then
-  prs=$(cd "$main" && gh pr list --state all --author @me --limit 500 \
+  if prs=$(cd "$main" && gh pr list --state all --author @me --limit 500 \
         --json number,state,headRefName,headRefOid \
-        --jq '.[] | [.headRefName, (.number|tostring), .state, .headRefOid] | @tsv' 2>/dev/null) \
-    || echo "# warn: gh pr list に失敗（サンドボックス外で実行してください）。PR 列は空になります" >&2
+        --jq '.[] | [.headRefName, (.number|tostring), .state, .headRefOid] | @tsv' 2>/dev/null); then
+    prs_ok=1
+  else
+    echo "# warn: gh pr list に失敗（サンドボックス外で実行してください）。PR 列は空になります" >&2
+  fi
 fi
 
 printf 'verdict\tpath\tbranch\tdirty\tunpushed\tpr\tpr_state\tin_base\tnote\n'
 
 # porcelain をブロック単位で読む
-path="" branch="" head="" prunable="" locked=""
+path="" branch="" prunable="" locked=""
 emit() {
   [[ -z "$path" ]] && return
   local verdict note="" dirty="-" unpushed="-" pr="-" pr_state="-" in_base="-"
@@ -63,6 +66,12 @@ emit() {
   local line
   line=$(printf '%s\n' "$prs" | awk -F'\t' -v b="$br" '$1==b{print; exit}')
   local pr_head=""
+  # 自分の PR に無ければ、他人の PR（レビューのためにチェックアウトしたもの等）をブランチ名で引き直す
+  if [[ -z "$line" && "$br" != "(detached)" && -n "$prs_ok" ]]; then
+    line=$(cd "$main" && gh pr list --state all --head "$br" --limit 1 \
+           --json number,state,headRefName,headRefOid \
+           --jq '.[] | [.headRefName, (.number|tostring), .state, .headRefOid] | @tsv' 2>/dev/null)
+  fi
   if [[ -n "$line" ]]; then
     pr=$(cut -f2 <<<"$line"); pr_state=$(cut -f3 <<<"$line"); pr_head=$(cut -f4 <<<"$line")
   fi
@@ -99,8 +108,7 @@ emit() {
 
 while IFS= read -r l; do
   case "$l" in
-    worktree\ *) emit; path="${l#worktree }"; branch="" head="" prunable="" locked="" ;;
-    HEAD\ *) head="${l#HEAD }" ;;
+    worktree\ *) emit; path="${l#worktree }"; branch="" prunable="" locked="" ;;
     branch\ *) branch="${l#branch }" ;;
     prunable*) prunable=1 ;;
     locked*) locked=1 ;;
