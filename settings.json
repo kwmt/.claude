@@ -215,7 +215,8 @@
     "slack@claude-plugins-official": true,
     "swift-lsp@claude-plugins-official": true,
     "android-cli@android-cli-plugin": true,
-    "aso-skills@aso-skills": true
+    "aso-skills@aso-skills": true,
+    "rust-analyzer-lsp@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "anthropic-agent-skills": {
