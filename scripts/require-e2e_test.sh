@@ -93,6 +93,42 @@ configure "$R"
 commit "$R" app/src/main/A.kt "$(printf 'change\n\nE2E-Skip: ')"
 check "E2E-Skip の理由が空なら止める" 2 "$R" "gh pr create --fill"
 
+R=$(new_repo help)
+configure "$R"
+commit "$R" app/src/main/A.kt "change"
+check "--help は止めない" 0 "$R" "gh pr create --help"
+
+R=$(new_repo deleted)
+configure "$R"
+commit "$R" app/src/main/A.kt "change"
+git -C "$R" rm -q .maestro/smoke/s.yaml && git -C "$R" commit -qm "rm scenario"
+check "シナリオを消しただけなら止める" 2 "$R" "gh pr create --fill"
+
+R=$(new_repo cd-target)
+configure "$R"
+commit "$R" app/src/main/A.kt "change"
+OTHER=$(new_repo cd-other)
+check "cd で対象のリポジトリに移ってから作るなら、そのリポジトリで止める" 2 "$OTHER" "cd $R && gh pr create --fill"
+check "cd で設定の無いリポジトリに移ってから作るなら止めない" 0 "$R" "cd '$OTHER' && gh pr create --fill"
+check "存在しないディレクトリに cd するなら止めない" 0 "$R" "cd $WORK/no-such-dir && gh pr create --fill"
+
+R=$(new_repo repo-flag)
+configure "$R"
+commit "$R" app/src/main/A.kt "change"
+git -C "$R" remote set-url origin git@github.com:owner/app.git
+check "--repo が origin と同じなら止める" 2 "$R" "gh pr create --repo owner/app --fill"
+check "-R が origin と同じなら止める（URL の形でも）" 2 "$R" "gh pr create -R https://github.com/owner/app --fill"
+check "--repo が別のリポジトリなら止めない" 0 "$R" "gh pr create --repo someone/other --fill"
+
+R=$(new_repo head-flag)
+configure "$R"
+commit "$R" app/src/main/A.kt "change"
+git -C "$R" switch -q develop
+check "--head のブランチの差分で止める" 2 "$R" "gh pr create --head work --fill"
+check "--head owner:branch の形でも止める" 2 "$R" "gh pr create -H owner:work --fill"
+check "--head が無いブランチなら止めない" 0 "$R" "gh pr create --head no-such-branch --fill"
+check "--head が無ければ HEAD（develop）の差分なので止めない" 0 "$R" "gh pr create --fill"
+
 R=$(new_repo no-base)
 configure "$R"
 commit "$R" app/src/main/A.kt "change"
