@@ -48,6 +48,7 @@ repo=$(option repo R)
 if [ -n "$repo" ]; then
   origin_url=$(git remote get-url origin 2>/dev/null)
   origin_url="${origin_url%.git}"
+  repo="${repo%.git}"
   [[ "$origin_url" == *"/${repo#*github.com/}" || "$origin_url" == *":${repo#*github.com/}" ]] || exit 0
 fi
 

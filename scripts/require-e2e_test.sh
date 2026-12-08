@@ -118,6 +118,7 @@ commit "$R" app/src/main/A.kt "change"
 git -C "$R" remote set-url origin git@github.com:owner/app.git
 check "--repo が origin と同じなら止める" 2 "$R" "gh pr create --repo owner/app --fill"
 check "-R が origin と同じなら止める（URL の形でも）" 2 "$R" "gh pr create -R https://github.com/owner/app --fill"
+check "-R が .git 付きの URL でも origin と同じなら止める" 2 "$R" "gh pr create -R https://github.com/owner/app.git --fill"
 check "--repo が別のリポジトリなら止めない" 0 "$R" "gh pr create --repo someone/other --fill"
 
 R=$(new_repo head-flag)
