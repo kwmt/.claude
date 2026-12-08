@@ -45,7 +45,7 @@ file:line）があるか」で行う**。根拠を示せない条件は未達と
    コミットを積むので、無関係な変更を巻き込む）。
 3. **開始時点の SHA を控える**: `git rev-parse HEAD`。§3.5 の結合レビューと §5 の差分統計の起点になる。
    タスクごとに HEAD は進むので、以降は控えた SHA（以下 `goalStartSha`）を使う。
-4. **引数を解釈する**: `--until`（既定 all。implement-change と §3.5 の self-review-loop にそのまま渡す。
+4. **引数を解釈する**: `--until`（既定 all。implement-change と、§3-3・§3.5 の self-review-loop にそのまま渡す。
    語彙と既定値は implement-change / self-review-loop に合わせる）、
    `--max-cycles`（既定 3。§4 で使う）。
 
@@ -134,6 +134,9 @@ Workflow({
 
 - `error` がある（Scout の `blockers`、検証失敗による中断など）→ §4 の打ち切りへ。
 - `selfReview.converged` が false → `result` と `remaining` を見て、未収束の理由を把握する。
+  ユーザーの判断待ちが理由なら §4 の打ち切りへ。それ以外（上限到達・振動・検証失敗など）は
+  **対象 severity の指摘が残っているので、達成とは判定しない**。§3-3 の「差が小さい」の手順で
+  残った指摘を直す（このときの差分スコープは `git diff <返り値の startSha>`）。
 - `selfReview.needsUser` が空でない → §4 の打ち切りへ（ユーザーの判断待ち）。
 - `design.openQuestions` に、受け入れ条件の解釈に関わるものがあれば → ユーザーに聞く。
 
@@ -150,9 +153,22 @@ Workflow({
 
 | 状況 | 扱い |
 |---|---|
-| 差が小さい（1〜2 ファイル程度の修正で埋まる） | メインループが自分で直し、self-review-loop のループを単独で回す。self-review-loop は `disable-model-invocation: true` なので、`~/.claude/skills/self-review-loop/SKILL.md` を Read して手順に従う |
+| 差が小さい（1〜2 ファイル程度の修正で埋まる） | 下の手順で、メインループが自分で直す |
 | 差が大きい | 未達の条件だけを `task` にして、同じタスクの implement-change をもう 1 回実行する（`context` に前回の結果と未達の理由を足す） |
 | 条件そのものが誤っている・矛盾している | 直さずにユーザーに聞く（受け入れ条件を勝手に変えない） |
+
+**差が小さいときの手順**:
+
+1. 修正前の SHA を控える（`git rev-parse HEAD`）。
+2. 直し、§3-2 の検証コマンドを実行して通ることを確かめ、`commit` スキルでコミットする
+   （self-review-loop §0-2 は、開始前に変更がコミット済みであることを求める）。
+3. self-review-loop のループを回す。`disable-model-invocation: true` なので、
+   `~/.claude/skills/self-review-loop/SKILL.md` を Read して手順に従う。`--until` は §0-4 の値を渡す。
+   差分スコープは `git diff <手順 1 の SHA>` に差し替える。self-review-loop 既定の merge-base 起点の
+   diff だと、先行タスクやこのタスクの implement-change 分まで見直すことになり、レビューが二重に走る
+   （§3-1 の未収束から来た場合は、指示どおり `git diff <返り値の startSha>` を使う）。
+   委譲するかは self-review §0-3 の規模表で決める。手順 1 の SHA 起点なら差分が小さいので、
+   通常は委譲せず自分で読む。未収束から来た場合はタスク全体の差分になるので、規模によっては委譲する。
 
 再実行・修正のあとは、もう一度 3-1 から判定する。
 
@@ -163,7 +179,9 @@ Workflow({
 
 - `~/.claude/skills/self-review-loop/SKILL.md` を Read して従う。ただし差分スコープは
   `git diff <goalStartSha>` に差し替える（self-review-loop の merge-base 起点の diff ではなく、
-  このゴールで入れた変更だけを見る）。
+  このゴールで入れた変更だけを見る）。打ち切り条件 6（差分が膨らんだ）の基準値も、
+  self-review-loop §0-5 の `origin/<base>...HEAD` ではなく、結合レビュー開始時点の
+  `git diff --shortstat <goalStartSha>` にする。
 - 観点は次に絞る。個別の観点はタスクごとのレビューで見ているので、全観点を並べ直さない。
   - **タスク間の整合**: 呼び出し側と定義側のずれ、同じものの重複実装、命名・エラー処理の不統一、
     先行タスクの前提を後続タスクが崩していないか
@@ -175,7 +193,8 @@ Workflow({
 次のいずれかに当たったら、**そこで止めてユーザーに報告する**。
 
 1. **達成**: 全受け入れ条件が根拠付きで達成し、（2 タスク以上なら）結合レビューが収束した（成功）
-2. **サイクル上限**: 1 タスクの implement-change 実行と §3-3 の修正を合わせて `--max-cycles` 回に達した
+2. **サイクル上限**: 1 タスクについて、implement-change の実行（初回を含む）と §3-3 の修正を
+   合わせて `--max-cycles` 回に達した（既定 3 なら、初回のあとに直せるのは 2 回まで）
 3. **総実行回数の上限**: ゴール全体の implement-change 実行回数が「タスク数 + 2」に達した
    （implement-change は 1 回で数体〜10 体程度を起動するので、費用の上限として置く）
 4. **停滞**: 同じ受け入れ条件が 2 サイクル続けて未達だった（局所修正で埋まらない設計の問題のサイン）
@@ -223,4 +242,5 @@ Workflow({
 - **タスクを並列に実行しない**（§2）。
 - **受け入れ条件をユーザーの了承なく変えない**（冒頭）。
 - **ゴール判定や修正のためにサブエージェントを起動しない**。サブエージェントが動くのは
-  implement-change と、結合レビューで self-review-loop が委譲基準を満たしたときだけ。
+  implement-change の中と、§3-3・§3.5 で回す self-review-loop が self-review §0-3 の委譲基準を
+  満たしたときだけ。
