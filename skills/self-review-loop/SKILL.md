@@ -35,7 +35,8 @@ self-review を**修正込みのループに載せた版**。「指摘を出す�
 
 ## 0. 開始前の準備
 
-`--suggest` が付いていたら、2・3 の代わりに §4-1 の準備をする（1・4・5 は共通）。
+`--suggest` が付いていたら、2・3 の代わりに §4-1 の準備をする（1・4・5 は共通。
+ただし 5 は §4-1 で作った worktree の中で実行する）。
 
 1. **`~/.claude/skills/self-review/SKILL.md` を Read する。** このスキルは self-review の
    §0〜§2 を内側で使うが、self-review は `disable-model-invocation: true` のため Skill ツール
@@ -220,14 +221,15 @@ untracked のままだと `git diff` に一切現れず、再レビューのス�
 
 ### 4-1. 準備（§0-2・§0-3 の代わり）
 
-1. `gh pr view <PR> --json number,author,baseRefName,headRefName,headRefOid,isCrossRepository` を控える。
-   `headRefOid` が投稿時の `commit_id` になる。
-2. PR head を取得し、**使い捨ての worktree** を detached で作る（自分のブランチもワーキングツリーも触らない）:
+1. `gh pr view <PR> --json number,baseRefName,headRefOid` を控える。
+   `baseRefName` が `<base>`、`headRefOid` が投稿時の `commit_id` になる。
+2. PR head とベースを取得し、**使い捨ての worktree** を detached で作る（自分のブランチもワーキングツリーも触らない）:
    ```
-   git fetch origin "pull/<PR>/head"
+   git fetch origin "pull/<PR>/head" <base>
    git worktree add --detach "$TMPDIR/srl-suggest-<PR>" <headRefOid>
    ```
-   以降の §1 の作業（diff・修正・テスト）は全てこの worktree の中で行う。
+   以降の §0-5 と §1 の作業（diff・修正・テスト）は全てこの worktree の中で行う。
+   ベースを fetch しないと、§1-1 の merge-base が古い `origin/<base>` で計算される。
    サンドボックス下では `.git/worktrees` に書けず失敗することがある。その場合はサンドボックス外で再実行する。
 3. ユーザーの未コミット変更があっても気にしなくてよい（worktree が別なので巻き込まない）。
    §0-2 の「先にコミット」は不要。
@@ -241,7 +243,7 @@ untracked のままだと `git diff` に一切現れず、再レビューのス�
 | §1-4 テスト | worktree 内で実行する。依存のインストールが必要なら行ってよい。通らない修正案は投稿しない（comment-only に落とすか、直してから次へ） |
 | §1-5 コミット | **しない**。修正案は `git diff <headRefOid>` に未コミットのまま積み上げる |
 | §1-2 で「判断がつかない blocker はユーザーに聞く」 | 同じ。加えて、**作者に聞くべき問い**（仕様の意図が読めない等）は question としてコメントに回してよい |
-| §2-6 差分の膨張 | 修正案の差分（`git diff --shortstat <headRefOid>`）で判定する |
+| §2-6 差分の膨張 | 通常どおり（worktree 内の §1-1 の diff と、worktree 内で §0-5 に控えた値を比べる） |
 
 ### 4-3. 修正案をコメントに変換する
 
@@ -257,6 +259,9 @@ untracked のままだと `git diff` に一切現れず、再レビューのス�
     <置き換え後の行>
     ```
     ````
+    行番号は `git diff <headRefOid>` の **`-` 側（PR head 側）** から取る。`+` 側は修正案を当てた後の
+    番号なので、PR 上の行とずれる。行を挿入するだけの修正は置き換える範囲が無いので、
+    隣の既存行を範囲に含めて「その行 + 挿入行」を suggestion の中身にする。
   - 収まらない（diff 外の行・複数ファイル・新規ファイル）なら、通常の ```diff ブロックで提示する。
   - テストを追加した場合は、テストコードも ```diff で添える（「このテストで再現・確認した」と書く）。
 - **comment-only**（設計レベル・作者に聞く問い）は修正コードを付けず、懸念と選択肢を書く。
