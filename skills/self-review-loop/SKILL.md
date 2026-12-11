@@ -6,7 +6,9 @@ description: |
   「重大な指摘がなくなるまで直して」「セルフレビューして指摘を潰して」「blocker が 0 になるまで回して」
   「レビュー通るまで直して」「self-review-loop」と言われたときに使う。
   指摘を出すだけでよい（修正しない）なら self-review を使う。
-argument-hint: "[PR番号（省略時は現在のブランチ差分）] [--until=blocker|major|all（既定 all）] [--max-rounds=N（既定 4）]"
+  --suggest を付けると PR のブランチを書き換えず、検証済みの修正案（コード付き）を PR レビューとして投稿する
+  （他の人の PR をレビューするとき用）。
+argument-hint: "[PR番号（省略時は現在のブランチ差分）] [--until=blocker|major|all（既定 all）] [--max-rounds=N（既定 4）] [--suggest（書き換えずに修正案をレビュー投稿）]"
 disable-model-invocation: true
 ---
 
@@ -17,6 +19,8 @@ self-review を**修正込みのループに載せた版**。「指摘を出す�
 打ち切り条件に当たるまで繰り返す。
 
 指摘の一覧が欲しいだけなら `/self-review`。人手レビューに出せる状態まで持っていきたいならこちら。
+他の人の PR で、ブランチは書き換えずに「検証済みの修正案」をレビューとして返したいなら
+`--suggest`（§4）。
 委譲ポリシー上の位置づけは `~/.claude/skills/self-review/SKILL.md` の冒頭に従う。
 
 ## ゴールを「指摘 0」に置くことの危険
@@ -30,6 +34,9 @@ self-review を**修正込みのループに載せた版**。「指摘を出す�
 これが成立するために §1-2 の分類と §3 の却下理由の記録が要る。
 
 ## 0. 開始前の準備
+
+`--suggest` が付いていたら、2・3 の代わりに §4-1 の準備をする（1・4・5 は共通。
+ただし 5 は §4-1 で作った worktree の中で実行する）。
 
 1. **`~/.claude/skills/self-review/SKILL.md` を Read する。** このスキルは self-review の
    §0〜§2 を内側で使うが、self-review は `disable-model-invocation: true` のため Skill ツール
@@ -48,6 +55,7 @@ self-review を**修正込みのループに載せた版**。「指摘を出す�
    - `--until=major` → blocker と major を 0 にする（minor / nit は直さず一覧で報告）
    - `--until=blocker` → blocker のみ 0 にする（速いが甘い）
    - `--max-rounds=N`（既定 4）
+   - `--suggest` → §4 の提案モード。PR 番号が必須（無ければ現在のブランチの PR。それも無ければ聞く）
 5. **開始時点を控える**: `git rev-parse HEAD` と `git diff --shortstat origin/<base>...HEAD`。
    前者は §3 の「レビュー起因のコミット」の差分を出すため、後者は打ち切り条件 6 の判定基準になる。
    ラウンドごとのコミット（§1-5）で HEAD は進むので、**以降は `HEAD` ではなく控えた SHA を使う**。
@@ -204,6 +212,99 @@ untracked のままだと `git diff` に一切現れず、再レビューのス�
 中心に見ているので、「差分全体が clean」ではなく「ラウンド 1 で全体を見たうえで、以降の修正箇所を
 追検証した結果」であることを明示する。
 
+## 4. `--suggest` — 書き換えずに修正案をレビュー投稿する
+
+他の人の PR をレビューするときのモード。ループ（§1〜§2）は同じように回して修正案を**実際に当てて
+テストまで通す**が、それは使い捨ての worktree の中だけで行う。PR のブランチにはコミットも push もしない。
+最後に、通った修正案を PR へ**レビュー（event: COMMENT）**として 1 回で投稿する。
+「修正案を見るだけ」の self-review `--comment` との違いは、提案コードが検証済みである点。
+
+### 4-1. 準備（§0-2・§0-3 の代わり）
+
+1. `gh pr view <PR> --json number,baseRefName,headRefOid` を控える。
+   `baseRefName` が `<base>`、`headRefOid` が投稿時の `commit_id` になる。
+2. PR head とベースを取得し、**使い捨ての worktree** を detached で作る（自分のブランチもワーキングツリーも触らない）:
+   ```
+   git fetch origin "pull/<PR>/head" <base>
+   git worktree add --detach "$TMPDIR/srl-suggest-<PR>" <headRefOid>
+   ```
+   以降の §0-5 と §1 の作業（diff・修正・テスト）は全てこの worktree の中で行う。
+   ベースを fetch しないと、§1-1 の merge-base が古い `origin/<base>` で計算される。
+   サンドボックス下では `.git/worktrees` に書けず失敗することがある。その場合はサンドボックス外で再実行する。
+3. ユーザーの未コミット変更があっても気にしなくてよい（worktree が別なので巻き込まない）。
+   §0-2 の「先にコミット」は不要。
+
+### 4-2. ループ中の読み替え
+
+| 通常モード | `--suggest` |
+|---|---|
+| §1-1 の差分 `git diff $(git merge-base origin/<base> HEAD)` | 同じ（worktree 内で実行。未コミットの修正案も含む） |
+| §1-3 修正 | worktree 内で直す。**元の作者の意図を変える大きな書き換えはしない**。設計レベルの指摘は修正案にせず、コメントだけにする（`fix` ではなく **comment-only** として記録） |
+| §1-4 テスト | worktree 内で実行する。依存のインストールが必要なら行ってよい。通らない修正案は投稿しない（comment-only に落とすか、直してから次へ） |
+| §1-5 コミット | **しない**。修正案は `git diff <headRefOid>` に未コミットのまま積み上げる |
+| §1-2 で「判断がつかない blocker はユーザーに聞く」 | 同じ。加えて、**作者に聞くべき問い**（仕様の意図が読めない等）は question としてコメントに回してよい |
+| §2-6 差分の膨張 | 通常どおり（worktree 内の §1-1 の diff と、worktree 内で §0-5 に控えた値を比べる） |
+
+### 4-3. 修正案をコメントに変換する
+
+ループが終わったら、`git diff <headRefOid>` を指摘ごとに切り分けて、次の規則でコメント本文にする。
+
+- **指摘 1 件 = コメント 1 件**。本文は「何が問題か（具体シナリオ）→ どう直すか」。severity を頭に付ける
+  （例: `**[major]** ...`）。
+- 修正案の扱い:
+  - 置き換え範囲が **PR diff の RIGHT 側の連続した行**に収まるなら、GitHub の suggestion ブロックにする
+    （作者がワンクリックで適用できる）。範囲が複数行なら `start_line` と `line` を付ける:
+    ````
+    ```suggestion
+    <置き換え後の行>
+    ```
+    ````
+    行番号は `git diff <headRefOid>` の **`-` 側（PR head 側）** から取る。`+` 側は修正案を当てた後の
+    番号なので、PR 上の行とずれる。行を挿入するだけの修正は置き換える範囲が無いので、
+    隣の既存行を範囲に含めて「その行 + 挿入行」を suggestion の中身にする。
+  - 収まらない（diff 外の行・複数ファイル・新規ファイル）なら、通常の ```diff ブロックで提示する。
+  - テストを追加した場合は、テストコードも ```diff で添える（「このテストで再現・確認した」と書く）。
+- **comment-only**（設計レベル・作者に聞く問い）は修正コードを付けず、懸念と選択肢を書く。
+- **dismiss したものは投稿しない**。ユーザーへの §3 報告にだけ載せる。
+- diff に含まれない行を指す指摘は、インラインにせずレビュー本文（`body`）に回す（422 を避ける）。
+- 秘匿値・PII・ローカル絶対パスはプレースホルダにする（self-review §3 `--comment` と同じ）。
+- レビュー本文の冒頭に、何ラウンド回したか・実行したテストコマンドと結果を 2〜3 行で書く。
+  末尾に `— 🤖 この返信は AI が作成しました` を付ける（各インラインコメントにも付ける）。
+
+### 4-4. 承認を取ってから 1 回で投稿する
+
+投稿は取り消しづらいので、**投稿予定の全文（レビュー本文と各インラインコメント）をユーザーに提示し、
+承認を取ってから**投稿する。ユーザーが「見るだけ」と言ったら、提示で止めて投稿しない。
+
+レビューはコメントを 1 件ずつ付けず、`pulls/<PR>/reviews` に一括で投げる（作者への通知が 1 回で済む）:
+
+```
+gh api repos/{owner}/{repo}/pulls/<PR>/reviews --input "$TMPDIR/srl-review-<PR>.json"
+```
+
+```json
+{
+  "commit_id": "<headRefOid>",
+  "event": "COMMENT",
+  "body": "<レビュー本文>",
+  "comments": [
+    { "path": "src/foo.ts", "line": 42, "side": "RIGHT", "body": "..." },
+    { "path": "src/bar.ts", "start_line": 10, "start_side": "RIGHT", "line": 12, "side": "RIGHT", "body": "..." }
+  ]
+}
+```
+
+- `event` は **`COMMENT` 固定**。`APPROVE` / `REQUEST_CHANGES` はユーザーが明示したときだけ。
+- 投稿前に `gh pr view <PR> --json headRefOid` を取り直し、§4-1 の値と違えば（作者が push した）
+  投稿せずユーザーに伝える。行番号がずれた古い提案を出さないため。
+- 422 が返ったら、どのコメントが原因かを特定して本文に回し、もう一度承認を取ってから再投稿する。
+
+### 4-5. 片付けと報告
+
+- `git worktree remove --force "$TMPDIR/srl-suggest-<PR>"` で worktree を消す（投稿しなかった場合も）。
+- §3 の報告は次のように読み替える: 「直したもの」→「修正案として投稿したもの」、
+  「レビュー起因のコミット」→ 投稿したレビューの URL（`html_url`）。comment-only の件数も添える。
+
 ## ワークフローから使う場合（implement-change）
 
 `~/.claude/workflows/implement-change.js` は、実装の最終段でこのスキルのループを回す。
@@ -243,3 +344,5 @@ untracked のままだと `git diff` に一切現れず、再レビューのス�
   （`/commit-push` か `git push` を案内する）。
 - **検証が通っていない修正をコミットしない**（§1-5）。
 - 差分の外まで既存の課題を探しに行くこと。直すのはレビューで挙がった指摘（と同じ原因の箇所）まで。
+- `--suggest` のとき、PR のブランチ（自分のローカルブランチ含む）へのコミット・push。
+  修正案は worktree の中だけに置き、投稿したら worktree ごと捨てる。
