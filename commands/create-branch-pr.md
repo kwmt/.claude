@@ -18,10 +18,7 @@
    - `git push -u origin {branch-name}` でリモートにプッシュ
 
 4. **PR作成**
-   - プロジェクトの `.claude/commands/pr.md` が存在する場合は `/pr` コマンドを使用
-   - 存在しない場合は `gh pr create --draft` でドラフトPRを作成
-   - ベースブランチは `staging` または `main` を使用
-   - PRテンプレートは `.github/pull_request_template.md` を参照
+   - `~/.claude/commands/create-pr.md` の「PR の書き方」と「VRT の画像と E2E の録画を PR に貼る」に従って PR を作る（テンプレート・タイトル・ベースブランチ・draft・画像と録画）
 
 ## PRタイトル形式
 
@@ -43,9 +40,6 @@
 git checkout -b feat/new-feature
 git push -u origin feat/new-feature
 
-# プロジェクトに /pr コマンドがある場合
-/pr
-
-# /pr コマンドがない場合
-gh pr create --draft --title "✨(scope): Title" --base main
+# create-pr の「PR の書き方」に従って作る
+gh pr create --draft --title "✨(scope): タイトル" --body-file - --base main
 ```
