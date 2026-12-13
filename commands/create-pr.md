@@ -1,23 +1,23 @@
-# Create Pull Request Command
+# PR 作成コマンド
 
-Create a new branch, commit changes, and submit a pull request.
+新しいブランチを作り、変更をコミットして、プルリクエストを出す。
 
-## Behavior
-- Creates a new branch based on current changes
-- Formats modified files using Biome
-- Analyzes changes and automatically splits into logical commits when appropriate
-- Each commit focuses on a single logical change or feature
-- Creates descriptive commit messages for each logical unit
-- Pushes branch to remote
-- Creates pull request with proper summary and test plan
+## やること
+- 今の変更をもとに新しいブランチを作る
+- 変更したファイルを Biome で整形する
+- 変更を読み、必要なら論理的な単位に自動でコミットを分ける
+- 1 つのコミットでは、1 つの論理的な変更か機能だけを扱う
+- 論理的な単位ごとに、内容が分かるコミットメッセージを書く
+- ブランチをリモートに push する
+- 概要とテスト計画を書いたプルリクエストを作る
 
-## Guidelines for Automatic Commit Splitting
-- Split commits by feature, component, or concern
-- Keep related file changes together in the same commit
-- Separate refactoring from feature additions
-- Ensure each commit can be understood independently
-- Multiple unrelated changes should be split into separate commits
-- commitメッセージ、PRタイトルとdescriptionは日本語で書いて。
+## コミットを自動で分けるときの基準
+- 機能・コンポーネント・関心ごとで分ける
+- 関係するファイルの変更は同じコミットにまとめる
+- リファクタリングと機能追加は分ける
+- 各コミットが単独で理解できるようにする
+- 関係のない複数の変更は、別々のコミットに分ける
+- コミットメッセージ、PR のタイトルと本文は日本語で書く。
 
 ## VRT の画像と E2E の録画を PR に貼る
 

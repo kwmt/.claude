@@ -1,4 +1,6 @@
-update pr title & description
+# PR 更新コマンド
+
+PR のタイトルと本文を更新する。
 
 ## VRT の画像と E2E の録画を貼る
 
